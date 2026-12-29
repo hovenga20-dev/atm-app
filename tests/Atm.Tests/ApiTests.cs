@@ -1,0 +1,110 @@
+using System.Net;
+using System.Net.Http.Json;
+using Atm.Contracts;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
+
+namespace Atm.Tests;
+
+public sealed class ApiTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "atm-api-tests-" + Guid.NewGuid());
+    private readonly WebApplicationFactory<Program> _factory;
+    private readonly HttpClient _client;
+
+    public ApiTests()
+    {
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+            b.UseSetting("Data:Path", Path.Combine(_dir, "data.json")));
+        _client = _factory.CreateClient();
+    }
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _factory.Dispose();
+        if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
+    }
+
+    private async Task<List<AccountDto>> GetAccounts() =>
+        (await _client.GetFromJsonAsync<List<AccountDto>>("/api/accounts"))!;
+
+    [Fact]
+    public async Task GetAccounts_ReturnsTwoSeededAccounts()
+    {
+        var accounts = await GetAccounts();
+
+        Assert.Equal(["Checking", "Savings"], accounts.Select(a => a.Name));
+        Assert.All(accounts, a => Assert.Equal(1000m, a.Balance));
+    }
+
+    [Fact]
+    public async Task Deposit_ReturnsUpdatedBalance_AndAppearsInHistory()
+    {
+        var id = (await GetAccounts())[0].Id;
+
+        var response = await _client.PostAsJsonAsync($"/api/accounts/{id}/deposit", new AmountRequest(25.50m));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1025.50m, (await response.Content.ReadFromJsonAsync<AccountDto>())!.Balance);
+        var history = await _client.GetFromJsonAsync<List<TransactionDto>>($"/api/accounts/{id}/transactions");
+        var tx = Assert.Single(history!);
+        Assert.Equal("Deposit", tx.Type);
+        Assert.Equal(1025.50m, tx.BalanceAfter);
+    }
+
+    [Fact]
+    public async Task Withdraw_TooMuch_Returns400_WithMessage()
+    {
+        var id = (await GetAccounts())[0].Id;
+
+        var response = await _client.PostAsJsonAsync($"/api/accounts/{id}/withdraw", new AmountRequest(5000m));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Contains("Insufficient funds", problem!.Detail);
+        Assert.Equal(1000m, (await GetAccounts())[0].Balance);
+    }
+
+    [Fact]
+    public async Task Deposit_InvalidAmount_Returns400()
+    {
+        var id = (await GetAccounts())[0].Id;
+
+        var response = await _client.PostAsJsonAsync($"/api/accounts/{id}/deposit", new AmountRequest(10.005m));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Transfer_Success_UpdatesBothBalances()
+    {
+        var accounts = await GetAccounts();
+
+        var response = await _client.PostAsJsonAsync("/api/transfers",
+            new TransferRequest(accounts[0].Id, accounts[1].Id, 300m));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var after = await GetAccounts();
+        Assert.Equal(700m, after[0].Balance);
+        Assert.Equal(1300m, after[1].Balance);
+    }
+
+    [Fact]
+    public async Task Transfer_ToSameAccount_Returns400()
+    {
+        var id = (await GetAccounts())[0].Id;
+
+        var response = await _client.PostAsJsonAsync("/api/transfers", new TransferRequest(id, id, 10m));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnknownAccount_Returns404()
+    {
+        var response = await _client.PostAsJsonAsync($"/api/accounts/{Guid.NewGuid()}/deposit", new AmountRequest(10m));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+}
