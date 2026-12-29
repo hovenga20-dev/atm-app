@@ -22,7 +22,7 @@ else
                 <div class="card">
                     <div class="card-body">
                         <h5 class="card-title">@account.Name</h5>
-                        <p class="display-6 mb-0">$@account.Balance.ToString("N2")</p>
+                        <p class="display-6 mb-0">@Money.Format(account.Balance)</p>
                     </div>
                 </div>
             </div>

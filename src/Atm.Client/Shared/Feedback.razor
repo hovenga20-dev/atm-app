@@ -1,0 +1,14 @@
+@* Shows the outcome of the last action: a success message or the API's error message. *@
+@if (Success is not null)
+{
+    <div class="alert alert-success" role="status">@Success</div>
+}
+@if (Error is not null)
+{
+    <div class="alert alert-danger" role="alert">@Error</div>
+}
+
+@code {
+    [Parameter] public string? Success { get; set; }
+    [Parameter] public string? Error { get; set; }
+}

@@ -1,0 +1,84 @@
+@page "/history"
+@using Atm.Contracts
+@inject AtmApiClient Api
+
+<PageTitle>ATM - History</PageTitle>
+<h1>Transaction history</h1>
+
+@if (accounts is null)
+{
+    <Feedback Error="@error" />
+    @if (error is null) { <p>Loading...</p> }
+}
+else
+{
+    <div class="mb-3">
+        <label class="form-label" for="account">Account</label>
+        <select id="account" class="form-select" @bind="accountId" @bind:after="LoadHistoryAsync">
+            @foreach (var a in accounts)
+            {
+                <option value="@a.Id">@a.Name</option>
+            }
+        </select>
+    </div>
+
+    <Feedback Error="@error" />
+
+    @if (history is { Count: 0 })
+    {
+        <p>No transactions yet.</p>
+    }
+    else if (history is not null)
+    {
+        <table class="table">
+            <thead>
+                <tr><th>Date (UTC)</th><th>Type</th><th class="text-end">Amount</th><th class="text-end">Balance</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var t in history)
+                {
+                    <tr>
+                        <td>@t.TimestampUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                        <td>@Label(t.Type)</td>
+                        <td class="text-end">@(IsCredit(t.Type) ? "+" : "-")@Money.Format(t.Amount)</td>
+                        <td class="text-end">@Money.Format(t.BalanceAfter)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private List<AccountDto>? accounts;
+    private List<TransactionDto>? history;
+    private Guid accountId;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            accounts = await Api.GetAccountsAsync();
+            accountId = accounts[0].Id;
+            await LoadHistoryAsync();
+        }
+        catch (AtmApiException ex) { error = ex.Message; }
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        error = null;
+        try { history = await Api.GetHistoryAsync(accountId); }
+        catch (AtmApiException ex) { error = ex.Message; }
+    }
+
+    private static bool IsCredit(string type) => type is "Deposit" or "TransferIn";
+
+    private static string Label(string type) => type switch
+    {
+        "TransferIn" => "Transfer in",
+        "TransferOut" => "Transfer out",
+        _ => type
+    };
+}
