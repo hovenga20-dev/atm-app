@@ -65,6 +65,21 @@ public sealed class JsonAccountRepositoryTests : IDisposable
         Assert.Empty(reloaded.Transactions);
     }
 
+    [Theory]
+    [InlineData("this is not json")]
+    [InlineData("[]")]                                                          // no accounts at all
+    [InlineData("""[{"id":"11111111-1111-1111-1111-111111111111","name":"A","balance":1}]""")] // one account, no transactions property
+    public async Task CorruptFile_Throws_ClearError_AndDoesNotOverwriteIt(string content)
+    {
+        Directory.CreateDirectory(_dir);
+        await File.WriteAllTextAsync(FilePath, content);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => NewRepository().GetAllAsync());
+
+        Assert.Contains(FilePath, ex.Message);
+        Assert.Equal(content, await File.ReadAllTextAsync(FilePath)); // never silently replaced
+    }
+
     [Fact]
     public async Task ConcurrentWithdrawals_ExceedingBalance_OnlyOneSucceeds()
     {

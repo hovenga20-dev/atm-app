@@ -100,6 +100,55 @@ public sealed class ApiTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{\"amount\":")]
+    [InlineData("{\"amount\":1e30}")]
+    [InlineData("{\"amount\":79228162514264337593543950335}")]
+    public async Task Deposit_MalformedOrHugeBody_Returns400_NotServerError(string body)
+    {
+        var id = (await GetAccounts())[0].Id;
+        var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+
+        var response = await _client.PostAsync($"/api/accounts/{id}/deposit", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(1000m, (await GetAccounts())[0].Balance);
+    }
+
+    [Fact]
+    public async Task Deposit_WithoutJsonContentType_Returns415()
+    {
+        var id = (await GetAccounts())[0].Id;
+        var content = new StringContent("{\"amount\":10}", System.Text.Encoding.UTF8, "text/plain");
+
+        var response = await _client.PostAsync($"/api/accounts/{id}/deposit", content);
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnknownApiPath_Returns404_NotTheIndexPage()
+    {
+        var response = await _client.GetAsync("/api/nope");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Transfer_InsufficientFunds_Returns400_AndChangesNothing()
+    {
+        var accounts = await GetAccounts();
+
+        var response = await _client.PostAsJsonAsync("/api/transfers",
+            new TransferRequest(accounts[0].Id, accounts[1].Id, 5000m));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.All(await GetAccounts(), a => Assert.Equal(1000m, a.Balance));
+        foreach (var a in accounts)
+            Assert.Empty((await _client.GetFromJsonAsync<List<TransactionDto>>($"/api/accounts/{a.Id}/transactions"))!);
+    }
+
     [Fact]
     public async Task UnknownAccount_Returns404()
     {

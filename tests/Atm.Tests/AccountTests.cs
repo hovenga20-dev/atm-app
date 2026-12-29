@@ -70,6 +70,28 @@ public class AccountTests
     }
 
     [Fact]
+    public void Deposit_AboveMaximum_Throws_InvalidAmount()
+    {
+        Assert.Throws<InvalidAmountException>(() => NewAccount().Deposit(Account.MaxAmount + 0.01m));
+    }
+
+    [Fact]
+    public void Deposit_ExactlyMaximum_IsAllowed()
+    {
+        var account = NewAccount(0m);
+
+        account.Deposit(Account.MaxAmount);
+
+        Assert.Equal(1_000_000m, account.Balance);
+    }
+
+    [Fact]
+    public void Withdraw_AboveMaximum_Throws_InvalidAmount()
+    {
+        Assert.Throws<InvalidAmountException>(() => NewAccount(5_000_000m).Withdraw(Account.MaxAmount + 0.01m));
+    }
+
+    [Fact]
     public void Withdraw_Failure_LeavesBalanceAndHistoryUnchanged()
     {
         var account = NewAccount(100m);

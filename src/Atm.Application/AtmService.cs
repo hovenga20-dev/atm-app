@@ -8,9 +8,12 @@ public class AtmService(IAccountRepository repository)
     public Task<IReadOnlyList<Account>> GetAccountsAsync() => repository.GetAllAsync();
 
     /// <summary>Transactions of one account, newest first.</summary>
-    public Task<IReadOnlyList<Transaction>> GetHistoryAsync(Guid accountId) =>
-        repository.ExecuteAsync<IReadOnlyList<Transaction>>(accounts =>
-            Find(accounts, accountId).Transactions.Reverse().ToList());
+    public async Task<IReadOnlyList<Transaction>> GetHistoryAsync(Guid accountId)
+    {
+        // A read: uses GetAllAsync, not ExecuteAsync, so it never rewrites the data file.
+        var accounts = await repository.GetAllAsync();
+        return Find(accounts, accountId).Transactions.Reverse().ToList();
+    }
 
     public Task<Account> DepositAsync(Guid accountId, decimal amount) =>
         repository.ExecuteAsync(accounts =>
@@ -44,6 +47,6 @@ public class AtmService(IAccountRepository repository)
             return true;
         });
 
-    private static Account Find(IList<Account> accounts, Guid id) =>
+    private static Account Find(IEnumerable<Account> accounts, Guid id) =>
         accounts.FirstOrDefault(a => a.Id == id) ?? throw new AccountNotFoundException(id);
 }

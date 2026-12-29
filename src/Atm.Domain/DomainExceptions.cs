@@ -4,7 +4,7 @@ namespace Atm.Domain;
 public abstract class DomainException(string message) : Exception(message);
 
 public sealed class InvalidAmountException(decimal amount)
-    : DomainException($"Amount {amount} is invalid: it must be greater than 0 and have at most 2 decimal places.");
+    : DomainException($"Amount {amount} is invalid: it must be greater than 0, at most 1,000,000.00, and have at most 2 decimal places.");
 
 public sealed class InsufficientFundsException(decimal balance, decimal amount)
     : DomainException($"Insufficient funds: balance is {balance:0.00}, requested {amount:0.00}.");

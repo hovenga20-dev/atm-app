@@ -9,7 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<IAccountRepository>(sp =>
     new JsonAccountRepository(sp.GetRequiredService<IConfiguration>()["Data:Path"] ?? "data/data.json"));
 builder.Services.AddScoped<AtmService>();
-builder.Services.AddExceptionHandler<DomainExceptionHandler>();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
 
 var app = builder.Build();
@@ -41,7 +41,7 @@ api.MapPost("/transfers", async (TransferRequest request, AtmService atm) =>
 });
 
 // Unknown /api/... paths are real 404s, not the client's index page.
-api.MapFallback(() => Results.NotFound());
+api.MapMethods("/{**path}", ["GET"], () => Results.NotFound());
 // Any other path is a client-side route (e.g. /transfer): hand it to the Blazor app.
 app.MapFallbackToFile("index.html");
 

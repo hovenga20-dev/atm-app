@@ -14,7 +14,7 @@ else
 {
     <div class="mb-3">
         <label class="form-label" for="from">From</label>
-        <select id="from" class="form-select" @bind="fromId">
+        <select id="from" class="form-select" disabled="@busy" @bind="fromId">
             @foreach (var a in accounts)
             {
                 <option value="@a.Id">@a.Name (@Money.Format(a.Balance))</option>
@@ -23,7 +23,7 @@ else
     </div>
     <div class="mb-3">
         <label class="form-label" for="to">To</label>
-        <select id="to" class="form-select" @bind="toId">
+        <select id="to" class="form-select" disabled="@busy" @bind="toId">
             @foreach (var a in accounts)
             {
                 <option value="@a.Id">@a.Name (@Money.Format(a.Balance))</option>
@@ -32,7 +32,7 @@ else
     </div>
     <div class="mb-3">
         <label class="form-label" for="amount">Amount</label>
-        <input id="amount" type="number" step="0.01" min="0" class="form-control" @bind="amount" />
+        <input id="amount" type="number" step="0.01" min="0" class="form-control" disabled="@busy" @bind="amount" />
     </div>
 
     <button class="btn btn-primary" disabled="@busy" @onclick="TransferAsync">Transfer</button>
@@ -62,17 +62,31 @@ else
     {
         busy = true;
         success = error = null;
+        var (from, to, sent) = (fromId, toId, amount); // what was sent, even if the form changes afterwards
         try
         {
-            await Api.TransferAsync(fromId, toId, amount);
-            accounts = await Api.GetAccountsAsync();
-            var from = accounts.First(a => a.Id == fromId);
-            var to = accounts.First(a => a.Id == toId);
-            success = $"Transferred {Money.Format(amount)} from {from.Name} to {to.Name}.";
+            await Api.TransferAsync(from, to, sent);
         }
         catch (AtmApiException ex)
         {
             error = ex.Message;
+            busy = false;
+            return;
+        }
+
+        // The money has moved: report that even if refreshing the balances fails,
+        // so the user does not repeat the transfer.
+        success = $"Transferred {Money.Format(sent)}.";
+        try
+        {
+            accounts = await Api.GetAccountsAsync();
+            var fromName = accounts.First(a => a.Id == from).Name;
+            var toName = accounts.First(a => a.Id == to).Name;
+            success = $"Transferred {Money.Format(sent)} from {fromName} to {toName}.";
+        }
+        catch (AtmApiException)
+        {
+            success += " The balances on screen could not be refreshed; reload the page.";
         }
         finally
         {

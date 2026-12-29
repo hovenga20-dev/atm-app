@@ -27,7 +27,7 @@ Atm.Client (Blazor WASM) --HTTP--> Atm.Api --> Atm.Application --> Atm.Domain
 Atm.Contracts: DTOs shared by Atm.Client and Atm.Api
 ```
 
-Dependencies point inward. The Domain knows nothing about HTTP or files.
+Dependencies point inward. The Domain knows nothing about HTTP or storage code. One deliberate exception: `Account` carries a `[JsonConstructor]` so the file can rebuild it, which avoids a separate storage model and mapping code at the cost of tying the file format to the entity.
 
 | Project | Responsibility |
 |---|---|
@@ -43,12 +43,12 @@ API: `GET /api/accounts`, `GET /api/accounts/{id}/transactions`, `POST /api/acco
 
 ## Design decisions and trade-offs
 
-- **Money is `decimal`.** Amounts must be greater than 0 and have at most 2 decimal places. `10.005` is rejected rather than silently rounded.
+- **Money is `decimal`.** Amounts must be greater than 0, at most 1,000,000.00, and have at most 2 decimal places. `10.005` is rejected rather than silently rounded; the cap also keeps absurd values from overflowing.
 - **The Domain owns the rules.** `Account` validates before it changes anything, so a failed operation leaves balance and history untouched. The UI repeats no rules and shows the API's message.
 - **Atomic operations.** The repository has no separate save. `ExecuteAsync(operation)` takes a lock, loads the file, runs the operation, and saves only if it did not throw. So a transfer never half-applies, and two concurrent withdrawals cannot both spend the same balance.
-- **Safe file writes.** Data is written to a temp file and then moved over `data.json`, so a crash mid-write cannot corrupt it.
+- **Safe file writes.** Data is written to a temp file, flushed to disk, and then moved over `data.json`, so neither a crash nor a power cut mid-write leaves a half-written file.
 - **A transfer is two linked records** (`TransferOut`, `TransferIn`) sharing a `TransferId`. Each account's history stays complete and reads as a plain list.
-- **Errors are mapped in one place.** Domain exceptions become HTTP 400 (404 for an unknown account) with the message in the response. Anything else stays a 500.
+- **Errors are mapped in one place.** Domain exceptions become HTTP 400 (404 for an unknown account) and unreadable request bodies become 400, each with a message. Anything else stays a 500. Reads (history) never rewrite the data file.
 - **Blazor WebAssembly plus a REST API**, served from one origin. This is a realistic separation of UI and backend with no CORS setup, at the cost of a second project and DTOs.
 - **A repository interface** keeps storage swappable. A real database could replace the JSON file without touching the Domain or Application layers.
 
@@ -59,5 +59,11 @@ No authentication or multiple users, no overdraft, no currencies, and no support
 ## Known gaps
 
 - The Blazor client has no automated tests. The API and rules beneath it do.
-- A corrupt `data.json` makes the app fail with a clear error instead of recovering. This is deliberate, because silently re-seeding would destroy data.
+- A corrupt or hand-edited `data.json` (not JSON, no accounts, a missing history) makes the app fail with an error message naming the file (HTTP 500) instead of recovering. This is deliberate, because silently re-seeding would destroy data.
 - History is not paged, and all of it is returned at once.
+- Amounts such as `10.000` are accepted and keep their trailing zeros in the stored data (the UI shows two decimals).
+- The data file path `data/data.json` is relative to the working directory, so running from another folder creates the file there.
+- The client turns server and connection errors into messages, but a request timeout shows Blazor's generic error bar.
+- In History, switching accounts very quickly can briefly show the older account's response.
+- JSON string amounts (`"10"`) are accepted, as the framework's default JSON settings allow.
+- A transfer request with no ids reports "accounts must be different", because both ids default to empty.

@@ -66,9 +66,21 @@ public class JsonAccountRepository(string filePath) : IAccountRepository
             return seeded;
         }
 
-        await using var stream = File.OpenRead(filePath);
-        return await JsonSerializer.DeserializeAsync<List<Account>>(stream, JsonOptions)
-               ?? throw new InvalidOperationException($"'{filePath}' is empty or invalid.");
+        // Never repair or re-seed a bad file: that would silently destroy the user's data.
+        try
+        {
+            await using var stream = File.OpenRead(filePath);
+            var accounts = await JsonSerializer.DeserializeAsync<List<Account>>(stream, JsonOptions);
+            if (accounts is null || accounts.Count < 2)
+                throw new InvalidOperationException("it must contain the two accounts.");
+            return accounts;
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
+        {
+            throw new InvalidOperationException(
+                $"The data file '{filePath}' is corrupt or not a valid ATM data file ({ex.Message}) " +
+                "Fix or delete it (deleting resets both accounts).", ex);
+        }
     }
 
     // Write to a temp file, then swap it in: a crash mid-write cannot corrupt the real file.
@@ -81,6 +93,8 @@ public class JsonAccountRepository(string filePath) : IAccountRepository
         await using (var stream = File.Create(tempPath))
         {
             await JsonSerializer.SerializeAsync(stream, accounts, JsonOptions);
+            await stream.FlushAsync();
+            stream.Flush(flushToDisk: true); // reach the disk before the swap, so a power cut cannot leave a partial file
         }
         File.Move(tempPath, filePath, overwrite: true);
     }

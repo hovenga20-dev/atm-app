@@ -8,8 +8,13 @@ public class AtmServiceTests
     // In-memory stand-in for the JSON repository: same contract, no file.
     private sealed class FakeRepository(List<Account> accounts) : IAccountRepository
     {
-        public Task<T> ExecuteAsync<T>(Func<IList<Account>, T> operation) =>
-            Task.FromResult(operation(accounts));
+        public int ExecuteCalls { get; private set; }
+
+        public Task<T> ExecuteAsync<T>(Func<IList<Account>, T> operation)
+        {
+            ExecuteCalls++;
+            return Task.FromResult(operation(accounts));
+        }
 
         public Task<IReadOnlyList<Account>> GetAllAsync() =>
             Task.FromResult<IReadOnlyList<Account>>(accounts.ToList());
@@ -17,11 +22,21 @@ public class AtmServiceTests
 
     private readonly Account _checking = new(Guid.NewGuid(), "Checking", 100m);
     private readonly Account _savings = new(Guid.NewGuid(), "Savings", 50m);
+    private readonly FakeRepository _repository;
     private readonly AtmService _service;
 
     public AtmServiceTests()
     {
-        _service = new AtmService(new FakeRepository([_checking, _savings]));
+        _repository = new FakeRepository([_checking, _savings]);
+        _service = new AtmService(_repository);
+    }
+
+    [Fact]
+    public async Task GetHistory_IsReadOnly_DoesNotUseTheWritePath()
+    {
+        await _service.GetHistoryAsync(_checking.Id);
+
+        Assert.Equal(0, _repository.ExecuteCalls);
     }
 
     [Fact]

@@ -7,6 +7,8 @@ namespace Atm.Domain;
 /// </summary>
 public class Account
 {
+    public const decimal MaxAmount = 1_000_000m;
+
     private readonly List<Transaction> _transactions;
 
     public Account(Guid id, string name, decimal balance)
@@ -19,6 +21,7 @@ public class Account
         Id = id;
         Name = name;
         Balance = balance;
+        ArgumentNullException.ThrowIfNull(transactions); // a hand-edited file may omit the history
         _transactions = transactions.ToList();
     }
 
@@ -48,7 +51,7 @@ public class Account
 
     private static void ValidateAmount(decimal amount)
     {
-        if (amount <= 0 || decimal.Round(amount, 2) != amount)
+        if (amount <= 0 || amount > MaxAmount || decimal.Round(amount, 2) != amount)
             throw new InvalidAmountException(amount);
     }
 
