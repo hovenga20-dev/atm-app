@@ -1,0 +1,98 @@
+using Atm.Domain;
+using Atm.Infrastructure;
+
+namespace Atm.Tests;
+
+public sealed class JsonAccountRepositoryTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "atm-tests-" + Guid.NewGuid());
+    private string FilePath => Path.Combine(_dir, "data.json");
+
+    private JsonAccountRepository NewRepository() => new(FilePath);
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
+    }
+
+    [Fact]
+    public async Task MissingFile_SeedsTwoAccounts_WithStableIds()
+    {
+        var repo = NewRepository();
+
+        var first = await repo.GetAllAsync();
+        var second = await NewRepository().GetAllAsync(); // fresh instance, reads the saved file
+
+        Assert.Equal(["Checking", "Savings"], first.Select(a => a.Name));
+        Assert.All(first, a => Assert.Equal(1000m, a.Balance));
+        Assert.Equal(first.Select(a => a.Id), second.Select(a => a.Id));
+    }
+
+    [Fact]
+    public async Task SaveThenReload_RoundTripsBalancesAndTransactions()
+    {
+        var repo = NewRepository();
+        var id = (await repo.GetAllAsync())[0].Id;
+        await repo.ExecuteAsync(accounts =>
+        {
+            accounts.Single(a => a.Id == id).Deposit(50.25m);
+            return 0;
+        });
+
+        var reloaded = (await NewRepository().GetAllAsync()).Single(a => a.Id == id);
+
+        Assert.Equal(1050.25m, reloaded.Balance);
+        var tx = Assert.Single(reloaded.Transactions);
+        Assert.Equal(TransactionType.Deposit, tx.Type);
+        Assert.Equal(50.25m, tx.Amount);
+        Assert.Equal(1050.25m, tx.BalanceAfter);
+    }
+
+    [Fact]
+    public async Task ThrowingOperation_DoesNotPersistChanges()
+    {
+        var repo = NewRepository();
+        var id = (await repo.GetAllAsync())[0].Id;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.ExecuteAsync<int>(accounts =>
+        {
+            accounts.Single(a => a.Id == id).Deposit(500m); // mutate...
+            throw new InvalidOperationException();          // ...then fail
+        }));
+
+        var reloaded = (await NewRepository().GetAllAsync()).Single(a => a.Id == id);
+        Assert.Equal(1000m, reloaded.Balance);
+        Assert.Empty(reloaded.Transactions);
+    }
+
+    [Fact]
+    public async Task ConcurrentWithdrawals_ExceedingBalance_OnlyOneSucceeds()
+    {
+        var repo = NewRepository();
+        var id = (await repo.GetAllAsync())[0].Id;
+
+        async Task<bool> TryWithdraw600()
+        {
+            try
+            {
+                await repo.ExecuteAsync(accounts =>
+                {
+                    accounts.Single(a => a.Id == id).Withdraw(600m);
+                    return 0;
+                });
+                return true;
+            }
+            catch (InsufficientFundsException)
+            {
+                return false;
+            }
+        }
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(TryWithdraw600)));
+
+        Assert.Equal(1, results.Count(r => r));
+        var reloaded = (await NewRepository().GetAllAsync()).Single(a => a.Id == id);
+        Assert.Equal(400m, reloaded.Balance);
+        Assert.Single(reloaded.Transactions);
+    }
+}

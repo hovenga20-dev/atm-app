@@ -14,7 +14,7 @@ public class Account
 
     // Used by System.Text.Json to rebuild an account from the data file.
     [JsonConstructor]
-    public Account(Guid id, string name, decimal balance, IEnumerable<Transaction> transactions)
+    public Account(Guid id, string name, decimal balance, IReadOnlyList<Transaction> transactions)
     {
         Id = id;
         Name = name;
