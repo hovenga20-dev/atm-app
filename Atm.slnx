@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Atm.Api/Atm.Api.csproj" />
+    <Project Path="src/Atm.Application/Atm.Application.csproj" />
+    <Project Path="src/Atm.Client/Atm.Client.csproj" />
+    <Project Path="src/Atm.Contracts/Atm.Contracts.csproj" />
+    <Project Path="src/Atm.Domain/Atm.Domain.csproj" />
+    <Project Path="src/Atm.Infrastructure/Atm.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Atm.Tests/Atm.Tests.csproj" />
+  </Folder>
+</Solution>
