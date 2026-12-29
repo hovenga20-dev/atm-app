@@ -1,0 +1,48 @@
+@page "/"
+@using Atm.Contracts
+@inject AtmApiClient Api
+
+<PageTitle>ATM - Accounts</PageTitle>
+<h1>Your accounts</h1>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+else if (accounts is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div class="row">
+        @foreach (var account in accounts)
+        {
+            <div class="col-md-6 mb-3">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title">@account.Name</h5>
+                        <p class="display-6 mb-0">$@account.Balance.ToString("N2")</p>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<AccountDto>? accounts;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            accounts = await Api.GetAccountsAsync();
+        }
+        catch (AtmApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

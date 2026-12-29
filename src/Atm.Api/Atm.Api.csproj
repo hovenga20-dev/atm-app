@@ -4,6 +4,11 @@
     <ProjectReference Include="..\Atm.Application\Atm.Application.csproj" />
     <ProjectReference Include="..\Atm.Infrastructure\Atm.Infrastructure.csproj" />
     <ProjectReference Include="..\Atm.Contracts\Atm.Contracts.csproj" />
+    <ProjectReference Include="..\Atm.Client\Atm.Client.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.*" />
   </ItemGroup>
 
   <PropertyGroup>

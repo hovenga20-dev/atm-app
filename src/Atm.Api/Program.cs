@@ -16,6 +16,10 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 
+// Serve the Blazor WebAssembly client from this same app.
+app.UseBlazorFrameworkFiles();
+app.UseStaticFiles();
+
 var api = app.MapGroup("/api");
 
 api.MapGet("/accounts", async (AtmService atm) =>
@@ -35,6 +39,11 @@ api.MapPost("/transfers", async (TransferRequest request, AtmService atm) =>
     await atm.TransferAsync(request.FromAccountId, request.ToAccountId, request.Amount);
     return Results.NoContent();
 });
+
+// Unknown /api/... paths are real 404s, not the client's index page.
+api.MapFallback(() => Results.NotFound());
+// Any other path is a client-side route (e.g. /transfer): hand it to the Blazor app.
+app.MapFallbackToFile("index.html");
 
 app.Run();
 
