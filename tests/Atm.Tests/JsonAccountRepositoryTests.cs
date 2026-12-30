@@ -49,6 +49,43 @@ public sealed class JsonAccountRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Key_SurvivesSaveAndReload()
+    {
+        var repo = NewRepository();
+        var id = (await repo.GetAllAsync())[0].Id;
+        var key = Guid.NewGuid();
+        await repo.ExecuteAsync(accounts =>
+        {
+            accounts.Single(a => a.Id == id).Deposit(5m, idempotencyKey: key);
+            return 0;
+        });
+
+        var reloaded = (await NewRepository().GetAllAsync()).Single(a => a.Id == id);
+
+        Assert.Equal(key, Assert.Single(reloaded.Transactions).IdempotencyKey);
+    }
+
+    [Fact]
+    public async Task OldFileWithoutKeyField_StillLoads()
+    {
+        // A data file written before idempotency keys existed: no IdempotencyKey property at all.
+        Directory.CreateDirectory(_dir);
+        await File.WriteAllTextAsync(FilePath, """
+            [
+              {"Id":"11111111-1111-1111-1111-111111111111","Name":"Checking","Balance":1050,
+               "Transactions":[{"Id":"22222222-2222-2222-2222-222222222222","Type":"Deposit","Amount":50,
+                                "TimestampUtc":"2026-12-01T10:00:00Z","BalanceAfter":1050,"TransferId":null}]},
+              {"Id":"33333333-3333-3333-3333-333333333333","Name":"Savings","Balance":1000,"Transactions":[]}
+            ]
+            """);
+
+        var checking = (await NewRepository().GetAllAsync()).Single(a => a.Name == "Checking");
+
+        Assert.Equal(1050m, checking.Balance);
+        Assert.Null(Assert.Single(checking.Transactions).IdempotencyKey);
+    }
+
+    [Fact]
     public async Task ThrowingOperation_DoesNotPersistChanges()
     {
         var repo = NewRepository();

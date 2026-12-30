@@ -70,6 +70,38 @@ public class AccountTests
     }
 
     [Fact]
+    public void Deposit_WithKey_RecordsKeyOnTransaction()
+    {
+        var account = NewAccount(0m);
+        var key = Guid.NewGuid();
+
+        account.Deposit(10m, idempotencyKey: key);
+
+        Assert.Equal(key, Assert.Single(account.Transactions).IdempotencyKey);
+    }
+
+    [Fact]
+    public void Withdraw_WithKey_RecordsKeyOnTransaction()
+    {
+        var account = NewAccount(50m);
+        var key = Guid.NewGuid();
+
+        account.Withdraw(10m, idempotencyKey: key);
+
+        Assert.Equal(key, Assert.Single(account.Transactions).IdempotencyKey);
+    }
+
+    [Fact]
+    public void Deposit_WithoutKey_RecordsNoKey()
+    {
+        var account = NewAccount(0m);
+
+        account.Deposit(10m);
+
+        Assert.Null(Assert.Single(account.Transactions).IdempotencyKey);
+    }
+
+    [Fact]
     public void Deposit_AboveMaximum_Throws_InvalidAmount()
     {
         Assert.Throws<InvalidAmountException>(() => NewAccount().Deposit(Account.MaxAmount + 0.01m));

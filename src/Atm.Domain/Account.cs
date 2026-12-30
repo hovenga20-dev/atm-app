@@ -31,22 +31,22 @@ public class Account
     public IReadOnlyList<Transaction> Transactions => _transactions;
 
     /// <param name="transferId">Set when this is one leg of a transfer; records it as TransferIn.</param>
-    public void Deposit(decimal amount, Guid? transferId = null)
+    public void Deposit(decimal amount, Guid? transferId = null, Guid? idempotencyKey = null)
     {
         ValidateAmount(amount);
         Balance += amount;
-        Record(transferId is null ? TransactionType.Deposit : TransactionType.TransferIn, amount, transferId);
+        Record(transferId is null ? TransactionType.Deposit : TransactionType.TransferIn, amount, transferId, idempotencyKey);
     }
 
     /// <param name="transferId">Set when this is one leg of a transfer; records it as TransferOut.</param>
-    public void Withdraw(decimal amount, Guid? transferId = null)
+    public void Withdraw(decimal amount, Guid? transferId = null, Guid? idempotencyKey = null)
     {
         ValidateAmount(amount);
         if (amount > Balance)
             throw new InsufficientFundsException(Balance, amount);
 
         Balance -= amount;
-        Record(transferId is null ? TransactionType.Withdrawal : TransactionType.TransferOut, amount, transferId);
+        Record(transferId is null ? TransactionType.Withdrawal : TransactionType.TransferOut, amount, transferId, idempotencyKey);
     }
 
     private static void ValidateAmount(decimal amount)
@@ -55,6 +55,6 @@ public class Account
             throw new InvalidAmountException(amount);
     }
 
-    private void Record(TransactionType type, decimal amount, Guid? transferId) =>
-        _transactions.Add(new Transaction(Guid.NewGuid(), type, amount, DateTime.UtcNow, Balance, transferId));
+    private void Record(TransactionType type, decimal amount, Guid? transferId, Guid? idempotencyKey) =>
+        _transactions.Add(new Transaction(Guid.NewGuid(), type, amount, DateTime.UtcNow, Balance, transferId, idempotencyKey));
 }
