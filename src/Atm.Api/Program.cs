@@ -2,6 +2,7 @@ using Atm.Api;
 using Atm.Application;
 using Atm.Contracts;
 using Atm.Infrastructure;
+using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -31,15 +32,18 @@ api.MapGet("/accounts", async (AtmService atm) =>
 api.MapGet("/accounts/{id:guid}/transactions", async (Guid id, AtmService atm) =>
     (await atm.GetHistoryAsync(id)).Select(t => t.ToDto()));
 
-api.MapPost("/accounts/{id:guid}/deposit", async (Guid id, AmountRequest request, AtmService atm) =>
-    (await atm.DepositAsync(id, request.Amount, Guid.NewGuid() /* TEMPORARY (Task 4): real key comes from the header */)).ToDto());
+api.MapPost("/accounts/{id:guid}/deposit", async (Guid id, AmountRequest request,
+    [FromHeader(Name = IdempotencyKeys.HeaderName)] string? idempotencyKey, AtmService atm) =>
+    (await atm.DepositAsync(id, request.Amount, IdempotencyKeys.Require(idempotencyKey))).ToDto());
 
-api.MapPost("/accounts/{id:guid}/withdraw", async (Guid id, AmountRequest request, AtmService atm) =>
-    (await atm.WithdrawAsync(id, request.Amount, Guid.NewGuid() /* TEMPORARY (Task 4) */)).ToDto());
+api.MapPost("/accounts/{id:guid}/withdraw", async (Guid id, AmountRequest request,
+    [FromHeader(Name = IdempotencyKeys.HeaderName)] string? idempotencyKey, AtmService atm) =>
+    (await atm.WithdrawAsync(id, request.Amount, IdempotencyKeys.Require(idempotencyKey))).ToDto());
 
-api.MapPost("/transfers", async (TransferRequest request, AtmService atm) =>
+api.MapPost("/transfers", async (TransferRequest request,
+    [FromHeader(Name = IdempotencyKeys.HeaderName)] string? idempotencyKey, AtmService atm) =>
 {
-    await atm.TransferAsync(request.FromAccountId, request.ToAccountId, request.Amount, Guid.NewGuid() /* TEMPORARY (Task 4) */);
+    await atm.TransferAsync(request.FromAccountId, request.ToAccountId, request.Amount, IdempotencyKeys.Require(idempotencyKey));
     return Results.NoContent();
 });
 

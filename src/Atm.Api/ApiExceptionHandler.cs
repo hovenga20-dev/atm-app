@@ -6,7 +6,7 @@ namespace Atm.Api;
 
 /// <summary>
 /// Turns client mistakes into 4xx responses with a message: business-rule violations (404 for a
-/// missing account, otherwise 400) and unreadable requests (the framework's own status, e.g. 400).
+/// missing account, 409 for a reused idempotency key, otherwise 400) and unreadable requests (the framework's own status, e.g. 400).
 /// Anything else stays a 500.
 /// </summary>
 public class ApiExceptionHandler : IExceptionHandler
@@ -16,6 +16,7 @@ public class ApiExceptionHandler : IExceptionHandler
         var (status, detail) = exception switch
         {
             AccountNotFoundException => (StatusCodes.Status404NotFound, exception.Message),
+            IdempotencyKeyConflictException => (StatusCodes.Status409Conflict, exception.Message),
             DomainException => (StatusCodes.Status400BadRequest, exception.Message),
             // A null, truncated or non-numeric body; the framework already picked the right status.
             BadHttpRequestException bad => (bad.StatusCode, "The request body is missing or is not valid JSON for this endpoint."),
