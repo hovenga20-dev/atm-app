@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Atm.Contracts;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -114,6 +115,26 @@ public sealed class ApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(1000m, (await GetAccounts())[0].Balance);
+    }
+
+    [Fact]
+    public async Task Deposit_BadBody_InProduction_Returns400_WithTheSameMessageAsInDevelopment()
+    {
+        // The framework handles bad bodies itself outside Development, so this must be checked there too.
+        using var production = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Production");
+            b.UseSetting("Data:Path", Path.Combine(_dir, "production-data.json"));
+        });
+        using var client = production.CreateClient();
+        var id = (await client.GetFromJsonAsync<List<AccountDto>>("/api/accounts"))![0].Id;
+        var content = new StringContent("null", System.Text.Encoding.UTF8, "application/json");
+
+        var response = await client.PostAsync($"/api/accounts/{id}/deposit", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Contains("request body", problem!.Detail);
     }
 
     [Fact]

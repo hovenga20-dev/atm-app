@@ -9,6 +9,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<IAccountRepository>(sp =>
     new JsonAccountRepository(sp.GetRequiredService<IConfiguration>()["Data:Path"] ?? "data/data.json"));
 builder.Services.AddScoped<AtmService>();
+// By default the framework answers bad request bodies itself (with an empty 400) outside Development.
+// Throwing in every environment sends them through our handler, so the message is always there.
+builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
 

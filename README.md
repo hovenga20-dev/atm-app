@@ -50,7 +50,8 @@ API: `GET /api/accounts`, `GET /api/accounts/{id}/transactions`, `POST /api/acco
 - **A transfer is two linked records** (`TransferOut`, `TransferIn`) sharing a `TransferId`. Each account's history stays complete and reads as a plain list.
 - **Errors are mapped in one place.** Domain exceptions become HTTP 400 (404 for an unknown account) and unreadable request bodies become 400, each with a message. Anything else stays a 500. Reads (history) never rewrite the data file.
 - **Blazor WebAssembly plus a REST API**, served from one origin. This is a realistic separation of UI and backend with no CORS setup, at the cost of a second project and DTOs.
-- **A repository interface** keeps storage swappable. A real database could replace the JSON file without touching the Domain or Application layers.
+- **A repository interface** keeps the storage choice out of the Domain and Application layers, and the tests use a fake behind it. It is not a drop-in database switch: `ExecuteAsync` loads every account and hands them to the operation, which is fine for two accounts. A SQL Server version would run it inside a transaction (serializable, or optimistic with a row version plus retry), and a larger system would load only the accounts involved.
+- **Layered, not vertical slices.** Rules in the Domain, use cases in Application, storage and HTTP at the edges. That isolates the rules and keeps them testable, but it is heavier than this size needs (six projects for a few hundred lines of backend). With vertical slices, each use case (deposit, withdraw, transfer, history) would sit in one folder with its endpoint and logic, with the money rules still shared in `Account`.
 
 ## Deliberate non-goals
 
@@ -58,6 +59,7 @@ No authentication or multiple users, no overdraft, no currencies, and no support
 
 ## Known gaps
 
+- **No idempotency.** If the server applies a withdrawal and the connection drops before the reply, the client shows "Cannot reach the ATM server", and a retry applies it twice. The fix is a client-generated key sent with each submit, with the server remembering the key and its result and replaying that result on a repeat.
 - The Blazor client has no automated tests. The API and rules beneath it do.
 - A corrupt or hand-edited `data.json` (not JSON, no accounts, a missing history) makes the app fail with an error message naming the file (HTTP 500) instead of recovering. This is deliberate, because silently re-seeding would destroy data.
 - History is not paged, and all of it is returned at once.
