@@ -32,14 +32,14 @@ api.MapGet("/accounts/{id:guid}/transactions", async (Guid id, AtmService atm) =
     (await atm.GetHistoryAsync(id)).Select(t => t.ToDto()));
 
 api.MapPost("/accounts/{id:guid}/deposit", async (Guid id, AmountRequest request, AtmService atm) =>
-    (await atm.DepositAsync(id, request.Amount)).ToDto());
+    (await atm.DepositAsync(id, request.Amount, Guid.NewGuid() /* TEMPORARY (Task 4): real key comes from the header */)).ToDto());
 
 api.MapPost("/accounts/{id:guid}/withdraw", async (Guid id, AmountRequest request, AtmService atm) =>
-    (await atm.WithdrawAsync(id, request.Amount)).ToDto());
+    (await atm.WithdrawAsync(id, request.Amount, Guid.NewGuid() /* TEMPORARY (Task 4) */)).ToDto());
 
 api.MapPost("/transfers", async (TransferRequest request, AtmService atm) =>
 {
-    await atm.TransferAsync(request.FromAccountId, request.ToAccountId, request.Amount);
+    await atm.TransferAsync(request.FromAccountId, request.ToAccountId, request.Amount, Guid.NewGuid() /* TEMPORARY (Task 4) */);
     return Results.NoContent();
 });
 

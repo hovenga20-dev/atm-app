@@ -14,3 +14,6 @@ public sealed class AccountNotFoundException(Guid id)
 
 public sealed class SameAccountTransferException()
     : DomainException("Source and destination accounts must be different.");
+
+public sealed class IdempotencyKeyConflictException(Guid key)
+    : DomainException($"The Idempotency-Key {key} was already used for a different request.");
