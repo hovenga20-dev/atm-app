@@ -38,6 +38,7 @@ else
     private decimal amount;
     private string? success, error;
     private bool busy;
+    private readonly IdempotentAttempt attempt = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -52,26 +53,32 @@ else
             accountId = accounts[0].Id;
     }
 
-    private Task DepositAsync() => RunAsync(Api.DepositAsync, "Deposited");
+    private Task DepositAsync() => RunAsync("deposit", Api.DepositAsync, "Deposited");
 
-    private Task WithdrawAsync() => RunAsync(Api.WithdrawAsync, "Withdrew");
+    private Task WithdrawAsync() => RunAsync("withdraw", Api.WithdrawAsync, "Withdrew");
 
-    private async Task RunAsync(Func<Guid, decimal, Task> action, string verb)
+    private async Task RunAsync(string operation, Func<Guid, decimal, Guid, Task> action, string verb)
     {
         busy = true;
         success = error = null;
         var id = accountId;   // what was sent, even if the form changes afterwards
         var sent = amount;
+        // The same request keeps its key until a definite answer, so retrying after a dropped
+        // connection cannot apply it twice. Changing the form starts a new request with a new key.
+        var key = attempt.KeyFor($"{operation}|{id}|{sent}");
         try
         {
-            await action(id, sent);
+            await action(id, sent, key);
         }
         catch (AtmApiException ex)
         {
             error = ex.Message;
+            if (!ex.OutcomeUnknown)
+                attempt.Complete(); // a clear rejection: the next submit is a new request
             busy = false;
             return;
         }
+        attempt.Complete();
 
         // The money has moved: report that even if refreshing the balances fails,
         // so the user does not repeat the operation.

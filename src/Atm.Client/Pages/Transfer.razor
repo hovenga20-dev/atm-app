@@ -46,6 +46,7 @@ else
     private decimal amount;
     private string? success, error;
     private bool busy;
+    private readonly IdempotentAttempt attempt = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -63,16 +64,21 @@ else
         busy = true;
         success = error = null;
         var (from, to, sent) = (fromId, toId, amount); // what was sent, even if the form changes afterwards
+        // The same request keeps its key until a definite answer, so a retry cannot transfer twice.
+        var key = attempt.KeyFor($"transfer|{from}|{to}|{sent}");
         try
         {
-            await Api.TransferAsync(from, to, sent);
+            await Api.TransferAsync(from, to, sent, key);
         }
         catch (AtmApiException ex)
         {
             error = ex.Message;
+            if (!ex.OutcomeUnknown)
+                attempt.Complete(); // a clear rejection: the next submit is a new request
             busy = false;
             return;
         }
+        attempt.Complete();
 
         // The money has moved: report that even if refreshing the balances fails,
         // so the user does not repeat the transfer.
